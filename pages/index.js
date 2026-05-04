@@ -7,6 +7,7 @@ import {
 
 export default function Dashboard() {
   const [market, setMarket]     = useState([])
+  const [airdna, setAirdna]     = useState([])
   const [listings, setListings] = useState([])
   const [today, setToday]       = useState(null)
   const [loading, setLoading]   = useState(true)
@@ -16,12 +17,18 @@ export default function Dashboard() {
 
   async function loadAll() {
     setLoading(true)
-    // Market history (last 90 days)
+    // Market history (last 90 days from scraper)
     const { data: mkt } = await supabase
       .from('market_daily')
       .select('*')
       .order('snapshot_date', { ascending: true })
       .limit(90)
+
+    // AirDNA historical data (3 years)
+    const { data: airdna } = await supabase
+      .from('airdna_monthly')
+      .select('*')
+      .order('month_date', { ascending: true })
 
     // Today's listings
     const { data: lst } = await supabase
@@ -32,6 +39,7 @@ export default function Dashboard() {
       .limit(100)
 
     setMarket(mkt || [])
+    setAirdna(airdna || [])
     setListings(lst || [])
     setToday(mkt && mkt.length > 0 ? mkt[mkt.length - 1] : null)
     setLoading(false)
@@ -99,10 +107,10 @@ export default function Dashboard() {
           <div style={{ textAlign: 'center', padding: 60, color: '#888' }}>Φορτώνω δεδομένα...</div>
         ) : (
           <>
-            {page === 'overview'   && <Overview   market={market} today={today} listings={listings} />}
-            {page === 'occupancy'  && <Occupancy  market={market} />}
+            {page === 'overview'   && <Overview   market={market} airdna={airdna} today={today} listings={listings} />}
+            {page === 'occupancy'  && <Occupancy  market={market} airdna={airdna} />}
             {page === 'listings'   && <Listings   listings={listings} />}
-            {page === 'investment' && <Investment market={market} today={today} />}
+            {page === 'investment' && <Investment market={market} airdna={airdna} today={today} />}
           </>
         )}
       </main>
@@ -139,7 +147,7 @@ const BLUE  = '#1e5fa8'
 const RED   = '#c0392b'
 
 // ── OVERVIEW PAGE ──
-function Overview({ market, today, listings }) {
+function Overview({ market, airdna, today, listings }) {
   const total    = today?.total_listings || 0
   const booked   = today?.booked_count   || 0
   const avail    = today?.available_count || 0
@@ -189,8 +197,8 @@ function Overview({ market, today, listings }) {
         </Card>
       </div>
 
-      <Card title="Ιστορικό πληρότητας — όλο το διάστημα" sub="Ημερήσια % κρατημένων listings">
-        <ResponsiveContainer width="100%" height={200}>
+      <Card title="Ιστορικό πληρότητας scraper" sub="Ημερήσια % κρατημένων listings">
+        <ResponsiveContainer width="100%" height={180}>
           <BarChart data={market}>
             <CartesianGrid strokeDasharray="3 3" stroke="#f0efe9" />
             <XAxis dataKey="snapshot_date" tick={{ fontSize: 9 }} tickFormatter={d => d?.slice(5)} />
@@ -200,12 +208,64 @@ function Overview({ market, today, listings }) {
           </BarChart>
         </ResponsiveContainer>
       </Card>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
+        <Card title="Πληρότητα AirDNA — 3 χρόνια" sub="Μηνιαίος μέσος % (Απρ 2023 – Απρ 2026)">
+          <ResponsiveContainer width="100%" height={180}>
+            <LineChart data={airdna}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f0efe9" />
+              <XAxis dataKey="month_date" tick={{ fontSize: 9 }} tickFormatter={d => d?.slice(0,7)} />
+              <YAxis tick={{ fontSize: 10 }} tickFormatter={v => v + '%'} domain={[0, 100]} />
+              <Tooltip formatter={v => [v + '%', 'Πληρότητα']} labelFormatter={l => l?.slice(0,7)} />
+              <Line type="monotone" dataKey="occupancy_pct" stroke={GREEN} strokeWidth={2} dot={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </Card>
+
+        <Card title="Μέση τιμή/νύχτα AirDNA — 3 χρόνια" sub="ADR € (Απρ 2023 – Απρ 2026)">
+          <ResponsiveContainer width="100%" height={180}>
+            <LineChart data={airdna}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f0efe9" />
+              <XAxis dataKey="month_date" tick={{ fontSize: 9 }} tickFormatter={d => d?.slice(0,7)} />
+              <YAxis tick={{ fontSize: 10 }} tickFormatter={v => '€' + v} />
+              <Tooltip formatter={v => ['€' + v, 'ADR']} labelFormatter={l => l?.slice(0,7)} />
+              <Line type="monotone" dataKey="adr" stroke={AMBER} strokeWidth={2} dot={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </Card>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+        <Card title="RevPAR AirDNA — 3 χρόνια" sub="Revenue Per Available Rental €">
+          <ResponsiveContainer width="100%" height={180}>
+            <BarChart data={airdna}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f0efe9" />
+              <XAxis dataKey="month_date" tick={{ fontSize: 9 }} tickFormatter={d => d?.slice(0,7)} />
+              <YAxis tick={{ fontSize: 10 }} tickFormatter={v => '€' + v} />
+              <Tooltip formatter={v => ['€' + v, 'RevPAR']} labelFormatter={l => l?.slice(0,7)} />
+              <Bar dataKey="revpar" fill={BLUE} radius={[2,2,0,0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </Card>
+
+        <Card title="Μέσο εισόδημα/listing AirDNA" sub="Μηνιαίο μέσο € ανά listing">
+          <ResponsiveContainer width="100%" height={180}>
+            <BarChart data={airdna}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f0efe9" />
+              <XAxis dataKey="month_date" tick={{ fontSize: 9 }} tickFormatter={d => d?.slice(0,7)} />
+              <YAxis tick={{ fontSize: 10 }} tickFormatter={v => '€' + v} />
+              <Tooltip formatter={v => ['€' + v, 'Εισόδημα']} labelFormatter={l => l?.slice(0,7)} />
+              <Bar dataKey="avg_revenue" fill={AMBER} radius={[2,2,0,0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </Card>
+      </div>
     </>
   )
 }
 
 // ── OCCUPANCY PAGE ──
-function Occupancy({ market }) {
+function Occupancy({ market, airdna }) {
   const maxOcc  = market.length > 0 ? Math.max(...market.map(m => m.occupancy_rate || 0)) : 0
   const minOcc  = market.length > 0 ? Math.min(...market.map(m => m.occupancy_rate || 0)) : 0
   const avgOcc  = market.length > 0 ? Math.round(market.reduce((s,m) => s + (m.occupancy_rate||0), 0) / market.length) : 0
@@ -334,12 +394,13 @@ function Investment({ market, today }) {
     ? Math.round(market.reduce((s,m) => s + (m.occupancy_rate||0), 0) / market.length)
     : 0
 
-  // AirDNA data
-  const adrMonthly = { 1:79, 2:83, 3:75, 4:85, 5:87, 6:92, 7:101, 8:107, 9:94, 10:92, 11:83, 12:89 }
-  const currentMonth = new Date().getMonth() + 1
-  const currentADR = adrMonthly[currentMonth]
-  const annualRev = Math.round(Object.values(adrMonthly).reduce((s,v) => s + v, 0) / 12 * 365 * 0.41)
+  // AirDNA real data
+  const lastYear = airdna.filter(d => d.month_date >= '2025-01-01')
+  const avgADR = lastYear.length > 0 ? Math.round(lastYear.reduce((s,d) => s + (d.adr||0), 0) / lastYear.length) : 87
+  const avgOccAirdna = lastYear.length > 0 ? Math.round(lastYear.reduce((s,d) => s + (d.occupancy_pct||0), 0) / lastYear.length) : 41
+  const annualRev = lastYear.length > 0 ? Math.round(lastYear.reduce((s,d) => s + (d.avg_revenue||0), 0)) : 11592
   const netRev = Math.round(annualRev * 0.67)
+  const currentADR = avgADR
 
   return (
     <>
@@ -351,9 +412,9 @@ function Investment({ market, today }) {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
-        <KPI label="Τρέχουσα πληρότητα" value={occ + '%'} sub="σήμερα" />
-        <KPI label="Ιστ. μέσος" value={avgOcc + '%'} sub="όλο το διάστημα" color={BLUE} />
-        <KPI label="Εκτ. ετήσιο εισόδημα" value={'€' + annualRev.toLocaleString()} sub="ακαθάριστο" color={AMBER} />
+        <KPI label="Τρέχουσα πληρότητα" value={occ + '%'} sub="scraper σήμερα" />
+        <KPI label="AirDNA μέση πληρ." value={avgOccAirdna + '%'} sub="2025 ιστορικό" color={BLUE} />
+        <KPI label="Ετήσιο εισόδημα" value={'€' + annualRev.toLocaleString()} sub="AirDNA 2025" color={AMBER} />
         <KPI label="Εκτ. καθαρό" value={'€' + netRev.toLocaleString()} sub="μετά έξοδα 33%" color={GREEN} />
       </div>
 
@@ -370,15 +431,15 @@ function Investment({ market, today }) {
           </ResponsiveContainer>
         </Card>
 
-        <Card title="Μέση τιμή/νύχτα ανά μήνα" sub="Δεδομένα AirDNA 2025-2026">
+        <Card title="Μέση τιμή/νύχτα AirDNA" sub="ADR € — πραγματικά δεδομένα 3 χρόνων">
           <ResponsiveContainer width="100%" height={200}>
-            <BarChart data={Object.entries(adrMonthly).map(([m, v]) => ({ month: ['Ιαν','Φεβ','Μαρ','Απρ','Μάι','Ιούν','Ιούλ','Αύγ','Σεπ','Οκτ','Νοε','Δεκ'][+m-1], adr: v }))}>
+            <LineChart data={airdna}>
               <CartesianGrid strokeDasharray="3 3" stroke="#f0efe9" />
-              <XAxis dataKey="month" tick={{ fontSize: 10 }} />
+              <XAxis dataKey="month_date" tick={{ fontSize: 9 }} tickFormatter={d => d?.slice(0,7)} />
               <YAxis tick={{ fontSize: 10 }} tickFormatter={v => '€' + v} />
-              <Tooltip formatter={v => ['€' + v, 'ADR']} />
-              <Bar dataKey="adr" fill={AMBER} radius={[3,3,0,0]} />
-            </BarChart>
+              <Tooltip formatter={v => ['€' + v, 'ADR']} labelFormatter={l => l?.slice(0,7)} />
+              <Line type="monotone" dataKey="adr" stroke={AMBER} strokeWidth={2} dot={false} />
+            </LineChart>
           </ResponsiveContainer>
         </Card>
       </div>
